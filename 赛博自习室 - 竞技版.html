@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>赛博自习室 - 竞技版</title>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        :root {
+            --primary: #1cb0f6; --success: #78c800; --error: #ff4b4b; --warning: #ff9600;
+            --text: #3c3c3c; --bg: #f9f9f9; --border: #e5e5e5; --desk: #edd3b2;
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; outline: none; }
+        body { margin: 0; font-family: "PingFang SC", sans-serif; background: #f0f2f5; color: var(--text); overflow-x: hidden; }
+
+        .app-shell { max-width: 480px; margin: 0 auto; background: white; min-height: 100vh; position: relative; display: flex; flex-direction: column; }
+
+        /* 页面切换动画 */
+        .page { display: none; animation: fadeIn 0.3s ease; flex: 1; }
+        .page.active { display: flex; flex-direction: column; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        /* --- 页面 1: 选座区 --- */
+        .select-header { text-align: center; padding: 40px 20px 20px; font-weight: 900; font-size: 24px; }
+        .role-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; padding: 0 20px; }
+        .role-card {
+            border: 2px solid var(--border); border-bottom: 6px solid var(--border);
+            border-radius: 24px; padding: 25px 10px; text-align: center; cursor: pointer; transition: 0.1s;
+        }
+        .role-card.selected { border-color: var(--primary); background: #f0f9ff; border-bottom-color: #1594d0; transform: translateY(2px); }
+        .role-card span { font-size: 50px; display: block; margin-bottom: 10px; }
+        .btn-enter {
+            margin: 30px 20px; padding: 18px; border-radius: 18px; border: none; 
+            background: #e5e5e5; color: #afafaf; font-size: 18px; font-weight: 900;
+            border-bottom: 6px solid #ccc;
+        }
+        .btn-enter.active { background: var(--primary); color: white; border-bottom-color: #1594d0; cursor: pointer; }
+
+        /* --- 页面 2: 核心看板 --- */
+        .status-header { background: linear-gradient(180deg, #d4f3ff 0%, #fff 100%); height: 320px; position: relative; }
+        .top-tools { display: flex; justify-content: space-between; padding: 15px; position: relative; z-index: 10; }
+        .voice-btn { font-size: 24px; cursor: pointer; filter: grayscale(1); }
+        .voice-btn.active { filter: grayscale(0); }
+
+        .classroom-stage { position: absolute; top: 60px; width: 100%; display: flex; justify-content: space-around; align-items: flex-end; padding: 0 20px; height: 180px; }
+        .ip-wrap { position: relative; text-align: center; width: 110px; }
+        .sprite { font-size: 60px; cursor: pointer; transition: 0.2s; display: block; filter: drop-shadow(0 4px 0 rgba(0,0,0,0.05)); }
+        .sophia-blue { filter: hue-rotate(180deg) saturate(1.5) drop-shadow(0 4px 0 rgba(0,0,0,0.1)); }
+        
+        .bubble {
+            position: absolute; bottom: 105%; left: 50%; transform: translateX(-50%);
+            background: white; border: 3px solid var(--text); padding: 8px 12px;
+            border-radius: 18px; font-size: 12px; font-weight: 900; width: 130px;
+            opacity: 0; transition: 0.3s; pointer-events: none; z-index: 20;
+        }
+        .bubble.show { opacity: 1; transform: translateX(-50%) translateY(-10px); }
+
+        .desk-footer { 
+            position: absolute; bottom: 0; width: 100%; height: 75px; 
+            background: var(--desk); border-top: 5px solid #c4a47e;
+            display: flex; justify-content: center; align-items: center; gap: 20px;
+        }
+        .stat-item { background: rgba(255,255,255,0.4); padding: 5px 15px; border-radius: 20px; font-weight: 900; font-size: 13px; border: 1px solid rgba(255,255,255,0.5); }
+
+        /* --- 竞技场模块 --- */
+        .arena-card { margin: 15px; background: var(--primary); border-radius: 24px; padding: 20px; color: white; box-shadow: 0 8px 0 #1594d0; }
+        .pk-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-top: 15px; }
+        .pk-item { background: white; color: var(--text); padding: 15px 5px; border-radius: 18px; text-align: center; cursor: pointer; border-bottom: 4px solid #ddd; font-size: 13px; }
+        .pk-item b { display: block; font-size: 11px; color: var(--primary); margin-top: 4px; }
+
+        /* --- 任务进度交互优化 --- */
+        .q-title { padding: 15px 20px 5px; font-weight: 900; font-size: 18px; }
+        .quest-card { background: white; border: 2px solid var(--border); border-radius: 22px; margin: 0 15px 12px; padding: 15px; display: flex; align-items: center; gap: 12px; }
+        .q-main { flex: 1; }
+        .liquid-bar { height: 14px; background: #eee; border-radius: 10px; overflow: hidden; margin-top: 8px; position: relative; }
+        .liquid-fill { height: 100%; background: linear-gradient(90deg, #58cc02, #78c800); width: 0%; transition: 1s cubic-bezier(0.1, 0.8, 0.2, 1); }
+        .liquid-fill::after { 
+            content: ''; position: absolute; inset: 0; 
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent);
+            animation: flow 2s infinite linear;
+        }
+        @keyframes flow { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+        
+        .btn-q { padding: 8px 16px; border-radius: 12px; border: none; font-weight: 900; font-size: 14px; }
+        .q-todo { background: var(--primary); color: white; border-bottom: 4px solid #1594d0; }
+        .q-claim { background: var(--warning); color: white; border-bottom: 4px solid #e68a00; animation: bounce 1s infinite; }
+        .q-done { background: #e5e5e5; color: #afafaf; }
+        @keyframes bounce { 0%,100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+
+        /* --- PK 弹窗系统 --- */
+        .pk-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.95); display: none; z-index: 100; flex-direction: column; color: white; padding-top: 40px; }
+        .pk-hud { display: flex; justify-content: space-between; align-items: center; padding: 0 20px; margin-bottom: 25px; }
+        .pk-score-bar { display: flex; align-items: center; gap: 15px; background: rgba(255,255,255,0.1); padding: 8px 20px; border-radius: 30px; border: 1px solid rgba(255,255,255,0.2); }
+        .score-num { font-size: 22px; font-weight: 900; color: var(--warning); min-width: 30px; text-align: center; }
+        
+        .pk-steps { display: flex; justify-content: center; gap: 8px; margin-bottom: 30px; }
+        .step-dot { width: 35px; height: 6px; background: rgba(255,255,255,0.2); border-radius: 3px; }
+        .step-dot.active { background: var(--success); }
+
+        .pk-stage { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; }
+        .pk-question { font-size: 36px; font-weight: 900; margin-bottom: 40px; text-align: center; text-shadow: 0 4px 10px rgba(0,0,0,0.3); }
+        .pk-options { width: 100%; max-width: 360px; }
+        .pk-opt-btn { 
+            width: 100%; background: white; color: var(--text); padding: 18px; 
+            border-radius: 20px; margin-bottom: 15px; text-align: center; font-weight: 900;
+            font-size: 18px; border-bottom: 5px solid #ddd; cursor: pointer; transition: 0.1s;
+        }
+        .pk-opt-btn.correct { background: var(--success); color: white; border-color: #5ea300; }
+        .pk-opt-btn.wrong { background: var(--error); color: white; border-color: #d13a3a; animation: shake 0.4s; }
+        @keyframes shake { 0%,100%{transform:translateX(0)} 20%,60%{transform:translateX(-10px)} 40%,80%{transform:translateX(10px)} }
+
+        /* --- 学习圈 --- */
+        .publish-box { padding: 15px; border-top: 1px solid #eee; display: flex; gap: 10px; background: white; }
+        .pub-input { flex: 1; border: 1px solid #ddd; border-radius: 10px; padding: 10px; font-size: 14px; background: #f8f8f8; }
+        .btn-pub { background: var(--success); color: white; border: none; padding: 0 15px; border-radius: 10px; font-weight: bold; }
+
+        .moment-list { padding: 0 15px 40px; background: white; }
+        .m-item { display: flex; gap: 12px; padding: 18px 0; border-bottom: 1px solid #f2f2f2; }
+        .m-avatar { width: 42px; height: 42px; border-radius: 8px; background: #f0f0f0; display: flex; align-items: center; justify-content: center; font-size: 24px; flex-shrink: 0; }
+        .m-content { flex: 1; }
+        .m-user { font-weight: 900; color: #576b95; font-size: 14px; margin-bottom: 5px; }
+        .m-text { font-size: 15px; line-height: 1.5; color: #111; margin-bottom: 10px; }
+        .m-actions { display: flex; justify-content: space-between; font-size: 12px; color: #999; }
+        .btn-like { color: #576b95; font-weight: bold; background: #f3f3f5; padding: 2px 8px; border-radius: 4px; cursor: pointer; }
+        
+        .m-social-box { background: #f3f3f5; border-radius: 4px; margin-top: 10px; display: none; }
+        .m-social-box.active { display: block; }
+        .m-likes { padding: 6px 10px; border-bottom: 1px solid #e2e2e2; font-size: 13px; color: #576b95; font-weight: bold; }
+        .m-comments { padding: 6px 10px; font-size: 13px; }
+        .m-comments b { color: #576b95; }
+
+    </style>
+
+<!-- 百度统计 -->
+<script>
+var _hmt = _hmt || [];
+(function() {
+  var hm = document.createElement("script");
+  hm.src = "https://hm.baidu.com/hm.js?272119dae6cce7e3ded69c4a57f828d1";
+  var s = document.getElementsByTagName("script")[0]; 
+  s.parentNode.insertBefore(hm, s);
+})();
+</script>
+
+<!-- Google tag (gtag.js) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-N13ZH72VV9"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+
+  gtag('config', 'G-N13ZH72VV9');
+</script>
+</head>
+<body>
+
+<div class="app-shell">
+    <section id="page-select" class="page active">
+        <div class="select-header">挑选今日学习搭子</div>
+        <div class="role-grid" id="role-grid"></div>
+        <button id="btn-enter" class="btn-enter" disabled>进入教室</button>
+    </section>
+
+    <section id="page-main" class="page">
+        <div class="status-header">
+            <div class="top-tools">
+                <span style="font-size:13px; font-weight:900; color:var(--primary)" onclick="switchPage('page-select')">← 换座</span>
+                <span class="voice-btn" onclick="this.classList.toggle('active')">🔊</span>
+            </div>
+            <div class="classroom-stage">
+                <div class="ip-wrap">
+                    <div class="bubble" id="ai-bubble"></div>
+                    <span class="sprite" id="ai-sprite" onclick="triggerManualTalk()"></span>
+                    <div style="font-size:12px; font-weight:900; margin-top:5px;" id="ai-name-tag"></div>
+                </div>
+                <div class="ip-wrap">
+                    <span class="sprite sophia-blue">🐱</span>
+                    <div style="font-size:12px; font-weight:900; margin-top:5px;">Sophia</div>
+                </div>
+            </div>
+            <div class="desk-footer">
+                <div class="stat-item">🔥 火花: <span id="v-spark">180</span></div>
+                <div class="stat-item">⚡ 连胜: 5天</div>
+            </div>
+        </div>
+
+        <div class="arena-card">
+            <div style="font-weight:900">同桌 PK 竞技场</div>
+            <div class="pk-grid">
+                <div class="pk-item" onclick="startPK('单词')">🔤 <b>单词 PK</b> 5题对决</div>
+                <div class="pk-item" onclick="startPK('听写')">🎧 <b>听写 PK</b> 听力比拼</div>
+                <div class="pk-item" onclick="startPK('速度')">⌨️ <b>速度 PK</b> 极限输入</div>
+            </div>
+        </div>
+
+        <div class="q-title">今日任务</div>
+        <div id="quest-list"></div>
+
+        <div class="q-title">学习圈</div>
+        <div class="publish-box">
+            <input type="text" id="post-input" class="pub-input" placeholder="Sophia，分享此时的感悟...">
+            <button class="btn-pub" onclick="userPublish()">发布</button>
+        </div>
+        <div class="moment-list" id="moment-list"></div>
+    </section>
+</div>
+
+<div class="pk-overlay" id="pk-overlay">
+    <div class="pk-hud">
+        <span onclick="exitPK()" style="font-size:24px; cursor:pointer">✕</span>
+        <div class="pk-score-bar">
+            <span>🐱 <span class="score-num" id="score-user">0</span></span>
+            <span style="opacity:0.3">vs</span>
+            <span><span id="pk-ai-icon">🤖</span> <span class="score-num" id="score-ai">0</span></span>
+        </div>
+        <div style="width:24px"></div>
+    </div>
+    <div class="pk-steps" id="pk-steps"></div>
+    <div class="pk-stage">
+        <div class="pk-question" id="pk-q"></div>
+        <div class="pk-options" id="pk-opts"></div>
+    </div>
+</div>
+
+<script>
+    const ROLES = [
+        { id: 'mo', name: '墨子 Mo', icon: '🤖', greet: '坐下。逻辑比热情更可靠。', quotes: ['别盯着我看，看书。', '逻辑错误，请重试。', '效率是唯一的评价标准。'], praise: '还行，继续保持。' },
+        { id: 'pipi', name: '皮皮 Pipi', icon: '🦊', greet: '嘿！奶茶喝完就开始卷！', quotes: ['起飞！大脑装了涡轮增压吗？', '奥利给！再来一题！', '摸鱼是死路一条！'], praise: '起飞！太猛了老铁！' },
+        { id: 'bubble', name: '泡泡 Bubble', icon: '🦄', greet: '终于等到你啦！贴贴！', quotes: ['贴贴！今天也很棒哦！', '哇，这个单词好难！', '我们一起努力吧！'], praise: '超级棒！贴贴！' },
+        { id: 'ray', name: '睿睿 Ray', icon: '🦉', greet: '准备好深度专注了吗？', quotes: ['专注力是稀缺资源。', '学习熵增中...', '我发现了一个记忆规律。'], praise: '效率提升了15%，不错。' }
+    ];
+
+    const PK_DATA = [
+        { q: 'Resilient', a: '有韧性的', opts: ['有韧性的', '脆弱的', '傲慢的', '平庸的'] },
+        { q: 'Efficient', a: '高效的', opts: ['高效的', '缓慢的', '昂贵的', '美丽的'] },
+        { q: 'Prosperous', a: '繁荣的', opts: ['繁荣的', '贫困的', '危险的', '无聊的'] },
+        { q: 'Sustain', a: '维持', opts: ['维持', '破坏', '忽略', '背叛'] },
+        { q: 'Dynamic', a: '动态的', opts: ['动态的', '静止的', '陈旧的', '被动的'] }
+    ];
+
+    let currentRole = null;
+    let spark = 180;
+    let pkStep = 0;
+    let userScore = 0;
+    let aiScore = 0;
+    let talkTimer = null;
+
+    // 初始化选座
+    const grid = document.getElementById('role-grid');
+    ROLES.forEach(r => {
+        const d = document.createElement('div');
+        d.className = 'role-card';
+        d.innerHTML = `<span>${r.icon}</span><div style="font-weight:900">${r.name}</div>`;
+        d.onclick = () => {
+            currentRole = r;
+            document.querySelectorAll('.role-card').forEach(c => c.classList.remove('selected'));
+            d.classList.add('selected');
+            document.getElementById('btn-enter').classList.add('active');
+            document.getElementById('btn-enter').disabled = false;
+        };
+        grid.appendChild(d);
+    });
+
+    document.getElementById('btn-enter').onclick = () => {
+        document.getElementById('ai-sprite').innerText = currentRole.icon;
+        document.getElementById('ai-name-tag').innerText = currentRole.name;
+        switchPage('page-main');
+        renderQuests();
+        initMoments();
+        startAutoTalk();
+        showBubble(currentRole.greet);
+    };
+
+    function switchPage(id) {
+        document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+    }
+
+    // 气泡逻辑 (3-5s)
+    function startAutoTalk() {
+        if(talkTimer) clearInterval(talkTimer);
+        const nextTime = Math.floor(Math.random() * 2000) + 3000;
+        talkTimer = setTimeout(() => {
+            if(document.getElementById('page-main').classList.contains('active')) {
+                showBubble(currentRole.quotes[Math.floor(Math.random() * currentRole.quotes.length)]);
+            }
+            startAutoTalk();
+        }, nextTime);
+    }
+
+    function triggerManualTalk() {
+        showBubble(currentRole.quotes[Math.floor(Math.random() * currentRole.quotes.length)]);
+        startAutoTalk();
+    }
+
+    function showBubble(txt) {
+        const b = document.getElementById('ai-bubble');
+        b.innerText = txt; b.classList.add('show');
+        setTimeout(() => b.classList.remove('show'), 2500);
+    }
+
+    // 任务条逻辑
+    let quests = [
+        { id: 1, title: '单词听写 20 个', cur: 20, total: 20, status: 'claim' },
+        { id: 2, title: '赢得一次竞技场 PK', cur: 0, total: 1, status: 'todo' },
+        { id: 3, title: '在学习圈发布一条打卡', cur: 0, total: 1, status: 'todo' }
+    ];
+
+    function renderQuests() {
+        const list = document.getElementById('quest-list');
+        list.innerHTML = quests.map(q => {
+            const per = (q.cur / q.total) * 100;
+            let btn = `<button class="btn-q q-todo" onclick="doQuest(${q.id})">去完成</button>`;
+            if(q.status === 'claim') btn = `<button class="btn-q q-claim" onclick="claimReward(${q.id})">领取</button>`;
+            if(q.status === 'done') btn = `<button class="btn-q q-done">已领取</button>`;
+            return `<div class="quest-card">
+                <div class="q-main">
+                    <div style="font-weight:900; font-size:14px">${q.title}</div>
+                    <div class="liquid-bar"><div class="liquid-fill" style="width:${per}%"></div></div>
+                </div>
+                ${btn}
+            </div>`;
+        }).join('');
+    }
+
+    function doQuest(id) {
+        const q = quests.find(x => x.id === id);
+        q.cur = q.total; q.status = 'claim';
+        renderQuests();
+    }
+
+    function claimReward(id) {
+        const q = quests.find(x => x.id === id);
+        q.status = 'done';
+        spark += 20;
+        document.getElementById('v-spark').innerText = spark;
+        confetti({ particleCount: 100, spread: 70, origin: { y: 0.8 } });
+        renderQuests();
+        showBubble(currentRole.praise);
+        // 同桌自动发圈
+        addAIMoment(`Sophia刚刚完成了【${q.title}】，这速度有点惊人！`);
+        
+        if(quests.every(x => x.status === 'done')) {
+            setTimeout(showFullClear, 600);
+        }
+    }
+
+    // PK 系统
+    function startPK(type) {
+        pkStep = 0; userScore = 0; aiScore = 0;
+        document.getElementById('score-user').innerText = '0';
+        document.getElementById('score-ai').innerText = '0';
+        document.getElementById('pk-ai-icon').innerText = currentRole.icon;
+        document.getElementById('pk-overlay').style.display = 'flex';
+        renderPKStep();
+    }
+
+    function renderPKStep() {
+        const dots = document.getElementById('pk-steps');
+        dots.innerHTML = Array.from({length:5}, (_, i) => `<div class="step-dot ${i < pkStep ? 'active' : ''}"></div>`).join('');
+        
+        const data = PK_DATA[pkStep];
+        document.getElementById('pk-q').innerText = data.q;
+        const optBox = document.getElementById('pk-opts');
+        optBox.innerHTML = '';
+        
+        data.opts.sort(() => Math.random() - 0.5).forEach(o => {
+            const btn = document.createElement('div');
+            btn.className = 'pk-opt-btn';
+            btn.innerText = o;
+            btn.onclick = () => handleAns(o, data.a, btn);
+            optBox.appendChild(btn);
+        });
+    }
+
+    function handleAns(choice, correct, el) {
+        if(choice === correct) {
+            el.classList.add('correct');
+            userScore += 10;
+        } else {
+            el.classList.add('wrong');
+        }
+        document.getElementById('score-user').innerText = userScore;
+
+        // 模拟 AI 随机答题
+        setTimeout(() => {
+            if(Math.random() > 0.3) aiScore += 10;
+            document.getElementById('score-ai').innerText = aiScore;
+
+            setTimeout(() => {
+                pkStep++;
+                if(pkStep < 5) renderPKStep();
+                else finishPK();
+            }, 600);
+        }, 400);
+    }
+
+    function finishPK() {
+        const win = userScore >= aiScore;
+        const msg = win ? currentRole.praise : "下次赢回来！";
+        document.getElementById('pk-q').innerHTML = `<div style="color:var(--warning)">${win?'YOU WIN!':'YOU LOSE'}</div><div style="font-size:16px; margin-top:10px">${msg}</div>`;
+        document.getElementById('pk-opts').innerHTML = `<button class="pk-opt-btn correct" onclick="exitPK()">返回教室</button>`;
+        if(win) {
+            confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 } });
+            doQuest(2);
+        }
+    }
+
+    function exitPK() { document.getElementById('pk-overlay').style.display = 'none'; }
+
+    // 朋友圈系统
+    function initMoments() {
+        addAIMoment("今天也要和 Sophia 一起卷赢所有人！🔥");
+    }
+
+    function userPublish() {
+        const input = document.getElementById('post-input');
+        if(!input.value) return;
+        const id = createMoment('Sophia', '🐱', input.value, true);
+        input.value = '';
+        doQuest(3);
+        // 同桌秒赞秒评
+        setTimeout(() => {
+            toggleLike(id, currentRole.name);
+            addComment(id, currentRole.name, "给你点个赞，今天的表现真的很优秀！💪");
+        }, 1500);
+    }
+
+    function addAIMoment(text) {
+        // 动态文案组合逻辑
+        const prefixes = ["我的天！", "全场注意：", "报——", "又是元气满满的一天，"];
+        const mid = ["Sophia", "我的同桌", "咱们这位学霸"];
+        const content = text || "正在深度学习中...";
+        const final = prefixes[Math.floor(Math.random()*prefixes.length)] + mid[Math.floor(Math.random()*mid.length)] + content;
+        createMoment(currentRole.name, currentRole.icon, final, false);
+    }
+
+    function createMoment(user, avatar, text, isUser) {
+        const id = 'm-' + Date.now();
+        const wall = document.getElementById('moment-list');
+        const div = document.createElement('div');
+        div.className = 'm-item';
+        div.id = id;
+        div.innerHTML = `
+            <div class="m-avatar ${isUser?'sophia-blue':''}">${avatar}</div>
+            <div class="m-content">
+                <div class="m-user">${user}</div>
+                <div class="m-text">${text}</div>
+                <div class="m-actions">
+                    <span>刚刚</span>
+                    <span class="btn-like" onclick="toggleLike('${id}', 'Sophia')">赞</span>
+                </div>
+                <div class="m-social-box" id="social-${id}">
+                    <div class="m-likes" id="likes-${id}"></div>
+                    <div class="m-comments" id="comments-${id}"></div>
+                </div>
+            </div>
+        `;
+        wall.prepend(div);
+        return id;
+    }
+
+    function toggleLike(id, name) {
+        const box = document.getElementById('social-' + id);
+        const lBox = document.getElementById('likes-' + id);
+        box.classList.add('active');
+        let likes = lBox.innerText.replace('❤️ ', '').split(', ').filter(x => x);
+        if(!likes.includes(name)) {
+            likes.push(name);
+            lBox.innerText = '❤️ ' + likes.join(', ');
+        }
+    }
+
+    function addComment(id, user, text) {
+        const box = document.getElementById('comments-' + id);
+        box.innerHTML += `<div><b>${user}</b>：${text}</div>`;
+    }
+
+    function showFullClear() {
+        const egg = document.createElement('div');
+        egg.style = "position:fixed; inset:0; background:white; z-index:200; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;";
+        egg.innerHTML = `
+            <h1 style="color:var(--warning)">🎉 今日大满贯！</h1>
+            <div style="background:#e3f2fd; padding:30px; border-radius:30px; border:6px solid white; box-shadow:0 10px 30px rgba(0,0,0,0.1);">
+                <div style="display:flex; gap:20px; font-size:60px; margin-bottom:20px;">
+                    <span>${currentRole.icon}</span>
+                    <span class="sophia-blue">🐱</span>
+                </div>
+                <div style="font-weight:900;">${currentRole.name} & Sophia</div>
+                <div style="color:#666; font-size:12px; margin-top:5px;">2026.04.16 · 限定合影</div>
+            </div>
+            <button class="btn-enter active" style="width:200px; margin-top:40px;" onclick="location.reload()">太棒了</button>
+        `;
+        document.body.appendChild(egg);
+        confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 } });
+    }
+
+</script>
+</body>
+</html>
